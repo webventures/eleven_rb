@@ -6,6 +6,7 @@ module ElevenRb
     class VoiceSettings < Base
       attribute :stability
       attribute :similarity_boost
+      attribute :clone_strength
       attribute :style
       attribute :use_speaker_boost, type: :boolean
 
@@ -28,7 +29,7 @@ module ElevenRb
       # Voice-setting keys the capability table knows about. Only these can be
       # dropped for a model; any other key is passed through untouched so a
       # future API field is never swallowed.
-      KNOWN_KEYS = ModelCapabilities::ALL_VOICE_SETTINGS
+      KNOWN_KEYS = (ModelCapabilities::ALL_VOICE_SETTINGS + [:clone_strength]).freeze
 
       # Build the voice_settings hash a model actually honours
       #
@@ -66,6 +67,7 @@ module ElevenRb
           stability: stability,
           similarity_boost: similarity_boost,
           style: style,
+          clone_strength: clone_strength,
           use_speaker_boost: use_speaker_boost
         }.compact
       end

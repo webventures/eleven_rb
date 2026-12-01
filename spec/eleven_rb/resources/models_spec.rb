@@ -54,7 +54,7 @@ RSpec.describe ElevenRb::Resources::Models do
       expect(model.model_rates).to eq('character_cost_multiplier' => 1.0)
       expect(model.maximum_text_length_per_request).to eq(10_000)
       expect(model.requires_alpha_access).to be(false)
-      expect(model.supported_voice_settings).to eq(%i[stability similarity_boost])
+      expect(model.supported_voice_settings).to eq(%i[stability similarity_boost clone_strength])
     end
 
     it 'lets the TTS adapter list models' do

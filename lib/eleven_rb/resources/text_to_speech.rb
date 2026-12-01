@@ -65,6 +65,7 @@ module ElevenRb
       # Each is omitted from the body when nil.
       OPTIONAL_BODY_KEYS = %i[
         language_code
+        audio_effects
         apply_text_normalization
         seed
         previous_text
@@ -95,7 +96,7 @@ module ElevenRb
       def generate(text, voice_id:, model_id: DEFAULT_MODEL, voice_settings: {}, output_format: 'mp3_44100_128',
                    language_code: nil, apply_text_normalization: nil, seed: nil, previous_text: nil,
                    next_text: nil, previous_request_ids: nil, next_request_ids: nil,
-                   pronunciation_dictionary_locators: nil, use_pvc_as_ivc: nil)
+                   pronunciation_dictionary_locators: nil, use_pvc_as_ivc: nil, audio_effects: nil)
         validate_text!(text, model_id)
         validate_presence!(voice_id, 'voice_id')
         body, dropped = build_body(text, model_id, voice_settings, optional_values(binding))
@@ -143,26 +144,13 @@ module ElevenRb
       def stream(text, voice_id:, model_id: DEFAULT_MODEL, voice_settings: {}, output_format: 'mp3_44100_128',
                  language_code: nil, apply_text_normalization: nil, seed: nil, previous_text: nil,
                  next_text: nil, previous_request_ids: nil, next_request_ids: nil,
-                 pronunciation_dictionary_locators: nil, use_pvc_as_ivc: nil, &block)
-        validate_text!(text, model_id)
-        validate_presence!(voice_id, 'voice_id')
-        raise ArgumentError, 'Block required for streaming' unless block_given?
+                 pronunciation_dictionary_locators: nil, use_pvc_as_ivc: nil, audio_effects: nil, &block)
+        deliver_stream(text, voice_id: voice_id, model_id: model_id, voice_settings: voice_settings,
+                             output_format: output_format, timestamps: false, **optional_values(binding), &block)
+      end
 
-        body, = build_body(text, model_id, voice_settings, optional_values(binding))
-
-        path = "/text-to-speech/#{voice_id}/stream?output_format=#{output_format}"
-        post_stream(path, body, &block)
-
-        # Trigger cost tracking callback after streaming completes
-        cost_info = Objects::CostInfo.new(text: text, voice_id: voice_id, model_id: model_id)
-        http_client.config.trigger(
-          :on_audio_generated,
-          audio: nil, # No audio object for streaming
-          voice_id: voice_id,
-          text: text,
-          cost_info: cost_info.to_h,
-          request_id: nil
-        )
+      def stream_with_timestamps(text, **options, &block)
+        deliver_stream(text, **options, timestamps: true, &block)
       end
 
       # Generate audio with timestamps
@@ -179,7 +167,7 @@ module ElevenRb
                                    output_format: 'mp3_44100_128', language_code: nil,
                                    apply_text_normalization: nil, seed: nil, previous_text: nil,
                                    next_text: nil, previous_request_ids: nil, next_request_ids: nil,
-                                   pronunciation_dictionary_locators: nil, use_pvc_as_ivc: nil)
+                                   pronunciation_dictionary_locators: nil, use_pvc_as_ivc: nil, audio_effects: nil)
         validate_text!(text, model_id)
         validate_presence!(voice_id, 'voice_id')
         body, dropped = build_body(text, model_id, voice_settings, optional_values(binding))
@@ -216,6 +204,36 @@ module ElevenRb
       end
 
       private
+
+      def deliver_stream(text, voice_id:, timestamps:, model_id: DEFAULT_MODEL, voice_settings: {},
+                         output_format: 'mp3_44100_128', **options, &block)
+        unknown = options.keys - OPTIONAL_BODY_KEYS
+        raise ArgumentError, "Unknown keywords: #{unknown.join(', ')}" unless unknown.empty?
+
+        validate_text!(text, model_id)
+        validate_presence!(voice_id, 'voice_id')
+        raise ArgumentError, 'Block required for streaming' unless block_given?
+
+        body, = build_body(text, model_id, voice_settings, options)
+
+        path = "/text-to-speech/#{voice_id}/stream?output_format=#{output_format}"
+        headers = if timestamps
+                    stream_timestamps(path.sub('/stream?', '/stream/with-timestamps?'), body, &block)
+                  else
+                    post_stream(path, body, &block)
+                  end
+
+        # Trigger cost tracking callback after streaming completes
+        cost_info = Objects::CostInfo.new(text: text, voice_id: voice_id, model_id: model_id)
+        http_client.config.trigger(
+          :on_audio_generated,
+          audio: nil, # No audio object for streaming
+          voice_id: voice_id,
+          text: text,
+          cost_info: cost_info.to_h,
+          request_id: headers['request-id']
+        )
+      end
 
       # Shared request body for generate / stream / generate_with_timestamps
       #

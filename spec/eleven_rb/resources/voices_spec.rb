@@ -6,7 +6,7 @@ RSpec.describe ElevenRb::Resources::Voices do
 
   describe '#list' do
     it 'returns a voice collection' do
-      stub_elevenlabs_request(:get, '/voices', response_body: {
+      stub_elevenlabs_request(:get, '/v2/voices', response_body: {
                                 'voices' => [
                                   { 'voice_id' => 'v1', 'name' => 'Voice 1' },
                                   { 'voice_id' => 'v2', 'name' => 'Voice 2' }

@@ -7,7 +7,7 @@ module ElevenRb
     # Represents generated audio data
     class Audio
       attr_reader :data, :format, :voice_id, :text, :model_id,
-                  :request_id, :character_cost, :dropped_settings
+                  :request_id, :character_cost, :dropped_settings, :song_id
 
       # Initialize audio object
       #
@@ -21,7 +21,8 @@ module ElevenRb
       # @param character_cost [Integer, nil] the API's `character-cost` response header
       # @param dropped_settings [Array<Symbol>] voice settings the gem dropped because the model ignores them
       def initialize(data:, format:, voice_id:, text:, model_id: nil, request_id: nil, character_cost: nil,
-                     dropped_settings: [])
+                     dropped_settings: [], song_id: nil)
+        @song_id = song_id
         @data = data
         @format = format
         @voice_id = voice_id
@@ -67,6 +68,7 @@ module ElevenRb
       # @return [String]
       def content_type
         case format
+        when 'zip' then 'application/zip'
         when /mp3/
           'audio/mpeg'
         when /pcm/
@@ -87,6 +89,7 @@ module ElevenRb
       # @return [String]
       def extension
         case format
+        when 'zip' then 'zip'
         when /mp3/
           'mp3'
         when /pcm/
@@ -106,7 +109,7 @@ module ElevenRb
       #
       # @return [Integer]
       def character_count
-        text.length
+        text&.length || 0
       end
 
       # Check if data is present

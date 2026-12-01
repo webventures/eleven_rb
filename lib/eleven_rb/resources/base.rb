@@ -78,6 +78,22 @@ module ElevenRb
         http_client.post_stream(path, body, &block)
       end
 
+      # Each JSON line is a complete audio/alignment event. HTTP chunks may split any line.
+      def stream_timestamps(path, body, &block)
+        buffer = +''.b
+        headers = post_stream(path, body) do |chunk|
+          buffer << chunk.b
+          while (ending = buffer.index("\n"))
+            line = buffer.slice!(0, ending + 1)
+            block.call(JSON.parse(line)) unless line.strip.empty?
+          end
+        end
+        block.call(JSON.parse(buffer)) unless buffer.strip.empty?
+        headers
+      rescue JSON::ParserError => e
+        raise Errors::APIError, "Invalid timestamp stream: #{e.message}"
+      end
+
       # Make a multipart POST request
       #
       # @param path [String]
@@ -86,6 +102,34 @@ module ElevenRb
       # @return [Hash, String]
       def post_multipart(path, params, response_type: :json)
         http_client.post_multipart(path, params, response_type: response_type)
+      end
+
+      def with_uploads(inputs)
+        opened = []
+        files = inputs.map do |input|
+          next input if input.respond_to?(:read)
+
+          raise Errors::ValidationError, "File not found: #{input}" unless File.file?(input)
+
+          file = File.open(input, 'rb')
+          opened << file
+          file
+        end
+        yield files
+      ensure
+        opened.each(&:close)
+      end
+
+      def notify_media_usage(audio, text, model_id, seconds, headers)
+        # The provider's credit charge depends on the account and endpoint.
+        # Preserve the old callback keys and expose the provider's units separately.
+        cost_info = {
+          character_count: text&.length || 0, voice_id: nil, model_id: model_id,
+          estimated_cost: nil, cost_per_character: nil, requested_duration_seconds: seconds,
+          credits: Integer(headers['character-cost'], exception: false)
+        }
+        http_client.config.trigger(:on_audio_generated, audio: audio, voice_id: nil, text: text,
+                                                        cost_info: cost_info, request_id: headers['request-id'])
       end
 
       # Validate presence of a value

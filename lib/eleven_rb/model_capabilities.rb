@@ -11,7 +11,7 @@ module ElevenRb
   #
   # @example
   #   ElevenRb::ModelCapabilities.supported_voice_settings('eleven_v4')
-  #   # => [:stability, :similarity_boost]
+  #   # => [:stability, :similarity_boost, :clone_strength]
   #   ElevenRb::ModelCapabilities.max_text_length('eleven_flash_v2_5') # => 40_000
   #   ElevenRb::ModelCapabilities.supports?('eleven_v4', :audio_tags)  # => true
   module ModelCapabilities
@@ -36,7 +36,7 @@ module ElevenRb
     end
     private_class_method :build
 
-    V4 = build(voice_settings: %i[stability similarity_boost], max_text_length: 10_000,
+    V4 = build(voice_settings: %i[stability similarity_boost clone_strength], max_text_length: 100_000,
                ssml_break: false, audio_tags: true, continuity: true)
     V3_CONVERSATIONAL = build(voice_settings: %i[stability similarity_boost use_speaker_boost], max_text_length: 5_000,
                               ssml_break: false, audio_tags: true, continuity: true)

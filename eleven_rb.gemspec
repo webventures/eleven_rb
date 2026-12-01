@@ -30,6 +30,9 @@ Gem::Specification.new do |spec|
 
   spec.add_dependency 'base64', '>= 0.1'
   spec.add_dependency 'httparty', '~> 0.21'
+  spec.add_dependency 'mini_mime', '~> 1.1'
+  spec.add_dependency 'multipart-post', '~> 2.4'
+  spec.add_dependency 'websocket-driver', '~> 0.8'
 
   spec.add_development_dependency 'rake', '~> 13.0'
   spec.add_development_dependency 'rspec', '~> 3.12'

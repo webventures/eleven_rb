@@ -11,7 +11,7 @@ RSpec.describe ElevenRb::VoiceSlotManager do
                                 'character_count' => 1000,
                                 'character_limit' => 10_000
                               })
-      stub_elevenlabs_request(:get, '/voices', response_body: {
+      stub_elevenlabs_request(:get, '/v2/voices', response_body: {
                                 'voices' => [
                                   { 'voice_id' => 'v1' },
                                   { 'voice_id' => 'v2' },
@@ -42,7 +42,7 @@ RSpec.describe ElevenRb::VoiceSlotManager do
 
   describe '#in_account?' do
     before do
-      stub_elevenlabs_request(:get, '/voices', response_body: {
+      stub_elevenlabs_request(:get, '/v2/voices', response_body: {
                                 'voices' => [{ 'voice_id' => 'v1' }, { 'voice_id' => 'v2' }]
                               })
     end
@@ -58,7 +58,7 @@ RSpec.describe ElevenRb::VoiceSlotManager do
 
   describe '#find_in_account' do
     before do
-      stub_elevenlabs_request(:get, '/voices', response_body: {
+      stub_elevenlabs_request(:get, '/v2/voices', response_body: {
                                 'voices' => [
                                   { 'voice_id' => 'v1', 'name' => 'Voice 1' }
                                 ]

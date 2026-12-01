@@ -35,15 +35,8 @@ module ElevenRb
 
         file = prepare_upload(audio_input)
 
-        params = {
-          audio: file,
-          model_id: model_id
-        }
-        params[:voice_settings] = voice_settings.to_json if voice_settings
-        params[:remove_background_noise] = remove_background_noise.to_s
-        params[:seed] = seed.to_s if seed
-
-        path = "/speech-to-speech/#{voice_id}?output_format=#{output_format}"
+        params = conversion_fields(file, model_id, voice_settings, remove_background_noise, seed)
+        path = "/voice-changer/#{voice_id}?output_format=#{output_format}"
         response = post_multipart(path, params, response_type: :binary)
 
         audio = Objects::Audio.new(
@@ -60,7 +53,26 @@ module ElevenRb
         file&.close if file.respond_to?(:close) && audio_input.is_a?(String)
       end
 
+      def stream(audio_input, voice_id:, model_id: DEFAULT_MODEL, voice_settings: nil,
+                 remove_background_noise: false, output_format: 'mp3_44100_128', seed: nil, &block)
+        raise ArgumentError, 'Block required for streaming' unless block
+
+        validate_presence!(voice_id, 'voice_id')
+        file = prepare_upload(audio_input)
+        fields = conversion_fields(file, model_id, voice_settings, remove_background_noise, seed)
+        path = "/voice-changer/#{voice_id}/stream?output_format=#{output_format}"
+        http_client.post_multipart(path, fields, &block)
+        notify_audio_generated(nil, voice_id: voice_id, model_id: model_id)
+      ensure
+        file&.close if audio_input.is_a?(String)
+      end
+
       private
+
+      def conversion_fields(file, model_id, voice_settings, remove_background_noise, seed)
+        { audio: file, model_id: model_id, voice_settings: voice_settings&.to_json,
+          remove_background_noise: remove_background_noise.to_s, seed: seed }.compact
+      end
 
       def notify_audio_generated(audio, voice_id:, model_id:)
         cost_info = Objects::CostInfo.new(text: '[sts]', voice_id: voice_id, model_id: model_id)

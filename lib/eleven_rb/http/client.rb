@@ -2,6 +2,8 @@
 
 require 'httparty'
 require 'json'
+require 'net/http/post/multipart'
+require 'mini_mime'
 
 module ElevenRb
   module HTTP
@@ -53,8 +55,9 @@ module ElevenRb
       # @param params [Hash] form parameters including files
       # @param response_type [Symbol] :json or :binary
       # @return [Hash, String] parsed JSON or binary response
-      def post_multipart(path, params, response_type: :json)
-        request(:post, path, body: params, multipart: true, response_type: response_type)
+      def post_multipart(path, params, response_type: :json, with_meta: false, &block)
+        request(:post, path, body: params, multipart: true, response_type: response_type,
+                             with_meta: with_meta, stream: !block.nil?, &block)
       end
 
       # Make a streaming POST request
@@ -72,7 +75,7 @@ module ElevenRb
       def request(method, path, body: nil, params: nil, response_type: :json, multipart: false, stream: false,
                   attempt: 1, with_meta: false, &block)
         config.validate!
-        url = "#{config.base_url}#{path}"
+        url = url_for(path)
         start_time = Time.now
 
         # Trigger before request callback
@@ -82,11 +85,10 @@ module ElevenRb
           response = execute_request(method, url, body, params, multipart, stream, &block)
           duration = ((Time.now - start_time) * 1000).round(2)
 
-          # For streaming, we've already processed the data
-          return nil if stream
-
           # Trigger after response callback
           config.trigger(:on_response, method: method, path: path, response: response, duration: duration)
+
+          return normalize_headers(response) if stream
 
           build_result(response, response_type, with_meta)
         rescue Errors::RateLimitError => e
@@ -106,6 +108,12 @@ module ElevenRb
         end
       end
 
+      def url_for(path)
+        base = config.base_url.delete_suffix('/')
+        base = base.sub(%r{/v\d+\z}, '') if path.match?(%r{\A/v\d+/})
+        "#{base}#{path}"
+      end
+
       def build_result(response, response_type, with_meta)
         # Return binary data directly
         result = if response_type == :binary && response.success?
@@ -118,21 +126,24 @@ module ElevenRb
       end
 
       def execute_request(method, url, body, params, multipart, stream, &block)
-        options = build_options(body, params, multipart, stream, &block)
-
-        case method
-        when :get
-          self.class.get(url, options)
-        when :post
-          self.class.post(url, options)
-        when :delete
-          self.class.delete(url, options)
-        else
-          raise ArgumentError, "Unknown HTTP method: #{method}"
+        options = build_options(body, params, multipart)
+        if stream
+          error_body = +''.b
+          response = self.class.post(url, options.merge(stream_body: true)) do |fragment|
+            if (200..299).cover?(fragment.code)
+              block.call(fragment.to_s)
+            elsif error_body.bytesize < 65_536
+              error_body << fragment.to_s.b.byteslice(0, 65_536 - error_body.bytesize)
+            end
+          end
+          handle_error_response(response, error_body) unless response.success?
+          return response
         end
+
+        self.class.public_send(method, url, options)
       end
 
-      def build_options(body, params, multipart, stream, &block)
+      def build_options(body, params, multipart)
         options = {
           headers: headers(multipart),
           timeout: config.timeout,
@@ -141,17 +152,17 @@ module ElevenRb
 
         options[:query] = params if params && !params.empty?
 
-        if body && !body.empty?
-          options[:body] = if multipart
-                             build_multipart_body(body)
-                           else
-                             body.to_json
-                           end
-        end
-
-        if stream && block_given?
-          options[:stream_body] = true
-          options[:on_data] = block
+        if multipart
+          fields = body.transform_values do |value|
+            value.is_a?(Array) ? value.map { |item| multipart_value(item) } : multipart_value(value)
+          end
+          parts = fields.key?(:additional_formats) ? { additional_formats: { 'Content-Type' => 'application/json' } } : {}
+          form = Net::HTTP::Post::Multipart.new('/', fields, parts: parts)
+          options[:body_stream] = form.body_stream
+          options[:headers]['Content-Type'] = form['Content-Type']
+          options[:headers]['Content-Length'] = form['Content-Length']
+        elsif body && !body.empty?
+          options[:body] = body.to_json
         end
 
         options
@@ -166,22 +177,14 @@ module ElevenRb
         h
       end
 
-      def build_multipart_body(params)
-        body = {}
+      def multipart_value(value)
+        return value unless value.respond_to?(:read)
 
-        params.each do |key, value|
-          case key.to_sym
-          when :files
-            # Handle file array
-            Array(value).each_with_index do |file, index|
-              body["files[#{index}]"] = file
-            end
-          else
-            body[key.to_s] = value
-          end
-        end
-
-        body
+        value.rewind
+        path = value.respond_to?(:path) && value.path ? File.basename(value.path) : 'upload.bin'
+        filename = path.gsub(/["\r\n]/, '_')
+        type = MiniMime.lookup_by_filename(filename)&.content_type || 'application/octet-stream'
+        Multipart::Post::UploadIO.new(value, type, filename)
       end
 
       def handle_response(response)
@@ -190,9 +193,10 @@ module ElevenRb
         handle_error_response(response)
       end
 
-      def handle_error_response(response)
+      def handle_error_response(response, raw_body = response.body)
         status = response.code
-        body = parse_error_body(response.body)
+        body = parse_json(raw_body)
+        body = { 'message' => body.to_s } unless body.is_a?(Hash)
         message = extract_error_message(body)
 
         error_class = case status
@@ -266,10 +270,6 @@ module ElevenRb
         {}
       end
 
-      def parse_error_body(body)
-        parse_json(body)
-      end
-
       def extract_error_message(body)
         detail = body['detail']
         case detail
@@ -283,16 +283,12 @@ module ElevenRb
       end
 
       def sanitize_body_for_logging(body)
-        return nil if body.nil?
-
         # Remove any sensitive data or large binary content
-        if body.is_a?(Hash)
-          body.transform_values do |v|
-            v.is_a?(File) ? "[FILE: #{v.path}]" : v
-          end
-        else
-          body
-        end
+        return body.map { |item| sanitize_body_for_logging(item) } if body.is_a?(Array)
+        return body.transform_values { |item| sanitize_body_for_logging(item) } if body.is_a?(Hash)
+        return '[FILE]' if body.respond_to?(:read)
+
+        body
       end
     end
   end

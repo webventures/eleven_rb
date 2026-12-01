@@ -16,9 +16,22 @@ module ElevenRb
       # List all voices in your account
       #
       # @return [Collections::VoiceCollection]
-      def list
-        response = get('/voices')
-        Collections::VoiceCollection.from_response(response)
+      def list(**filters)
+        voices = []
+        query = filters.dup
+        seen_tokens = {}
+        loop do
+          page = get('/v2/voices', query)
+          voices.concat(page.fetch('voices'))
+          break unless page['has_more']
+
+          token = page['next_page_token']
+          raise Errors::APIError, 'Invalid voice pagination cursor' if token.to_s.empty? || seen_tokens[token]
+
+          seen_tokens[token] = true
+          query[:next_page_token] = token
+        end
+        Collections::VoiceCollection.from_response('voices' => voices)
       end
 
       # Get details for a specific voice

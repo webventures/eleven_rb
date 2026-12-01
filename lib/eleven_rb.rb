@@ -103,6 +103,8 @@ require_relative 'eleven_rb/collections/library_voice_collection'
 
 # Resources
 require_relative 'eleven_rb/resources/base'
+require_relative 'eleven_rb/resources/audio_effects'
+require_relative 'eleven_rb/resources/speech_to_text'
 require_relative 'eleven_rb/resources/voices'
 require_relative 'eleven_rb/resources/text_to_speech'
 require_relative 'eleven_rb/resources/voice_library'

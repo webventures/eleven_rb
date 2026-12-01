@@ -15,12 +15,12 @@ module ElevenRb
     #     prompt_influence: 0.5
     #   )
     class SoundEffects < Base
-      DEFAULT_MODEL = 'eleven_text_to_sound_v2'
+      DEFAULT_MODEL = 'eleven_text_to_sound_v3'
 
       # Generate a sound effect from a text description
       #
       # @param text [String] description of the sound effect to generate
-      # @param model_id [String] the model to use (default: eleven_text_to_sound_v2)
+      # @param model_id [String] the model to use (default: eleven_text_to_sound_v3)
       # @param duration_seconds [Float, nil] desired duration in seconds (optional, API decides if omitted)
       # @param prompt_influence [Float, nil] how closely to follow the prompt (0.0-1.0)
       # @param loop [Boolean, nil] whether to generate a loopable sound effect
@@ -39,25 +39,20 @@ module ElevenRb
         body[:loop] = loop unless loop.nil?
 
         path = "/sound-generation?output_format=#{output_format}"
-        response = post_binary(path, body)
+        response = post_binary_with_meta(path, body)
+        headers = response[:headers]
 
         audio = Objects::Audio.new(
-          data: response,
+          data: response[:body],
+          request_id: headers['request-id'],
+          character_cost: Integer(headers['character-cost'], exception: false),
           format: output_format,
           voice_id: nil,
           text: text,
           model_id: model_id
         )
 
-        cost_info = Objects::CostInfo.new(text: text, voice_id: 'sound_effect', model_id: model_id)
-        http_client.config.trigger(
-          :on_audio_generated,
-          audio: audio,
-          voice_id: nil,
-          text: text,
-          cost_info: cost_info.to_h
-        )
-
+        notify_media_usage(audio, text, model_id, duration_seconds, headers)
         audio
       end
     end

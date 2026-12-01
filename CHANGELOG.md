@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.2.0] - 2026-12-02
+
+- Fixed streaming chunk delivery, error propagation and response callbacks. Speech and dialogue support `stream_with_timestamps`.
+- Raised v4 and v4 Turbo Text to Speech limits to 100,000 characters. Added professional clone strength, audio effects and the effects catalog.
+- Migrated voice listing to cursor-paginated v2. Voice conversion uses the Voice Changer HTTP endpoints and supports streaming.
+- Upgraded music to `music_v2_5` and sound effects to `eleven_text_to_sound_v3`. Saved v1 plans convert to chunks for v2 generation. Music supports song IDs, audio references, inpainting uploads and video scoring with optional ZIP output.
+- Music and sound-effect callback data now includes requested seconds and provider-reported credits. The USD estimate is nil for these endpoints.
+- Added Scribe v3 recorded transcription and Scribe v3 Live WebSocket sessions.
+
 ## [1.1.0] - 2026-09-30
 
 ### Added

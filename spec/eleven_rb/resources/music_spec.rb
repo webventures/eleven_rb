@@ -4,6 +4,22 @@ RSpec.describe ElevenRb::Resources::Music do
   let(:client) { test_client }
   let(:music) { client.music }
 
+  describe '#migrate_plan' do
+    let(:source) { { song_id: 'old-song', range: { start_ms: 1000, end_ms: 8000 } } }
+
+    it 'retains source audio as an exact reference in the new plan' do
+      expect(music.migrate_plan(sections: [{ source_from: source }])).to eq(
+        'chunks' => [{ 'song_id' => 'old-song', 'range' => source[:range] }]
+      )
+    end
+
+    it 'rejects unrepresentable exclusions in a legacy reference' do
+      section = { source_from: source.merge(negative_ranges: [{ start_ms: 3000, end_ms: 4000 }]) }
+      expect { music.generate(composition_plan: { sections: [section] }) }
+        .to raise_error(ElevenRb::Errors::ValidationError, /negative_ranges/)
+    end
+  end
+
   describe '#generate' do
     it 'returns an audio object from a prompt' do
       stub_elevenlabs_binary_request(

@@ -18,8 +18,7 @@ module ElevenRb
       DEFAULT_MODEL = 'eleven_v4'
       MAX_VOICES_PER_REQUEST = 10
 
-      # Kept for compatibility. The hard cap now comes from
-      # ModelCapabilities.max_text_length(model_id) (5,000 for eleven_v3).
+      # Compatibility constant for the original v3 dialogue endpoint.
       MAX_TEXT_LENGTH = 5000
 
       # Above this many characters the API recommends splitting the dialogue;
@@ -30,6 +29,7 @@ module ElevenRb
       # Each is omitted from the body when nil.
       OPTIONAL_BODY_KEYS = %i[
         language_code
+        audio_effects
         settings
         seed
         use_pvc_as_ivc
@@ -60,6 +60,7 @@ module ElevenRb
         inputs,
         model_id: DEFAULT_MODEL,
         language_code: nil,
+        audio_effects: nil,
         settings: nil,
         seed: nil,
         output_format: 'mp3_44100_128',
@@ -90,6 +91,7 @@ module ElevenRb
         inputs,
         model_id: DEFAULT_MODEL,
         language_code: nil,
+        audio_effects: nil,
         settings: nil,
         seed: nil,
         output_format: 'mp3_44100_128',
@@ -120,6 +122,22 @@ module ElevenRb
         }
       end
 
+      def stream(inputs, model_id: DEFAULT_MODEL, output_format: 'mp3_44100_128',
+                 apply_text_normalization: 'auto', timestamps: false, **options, &block)
+        raise ArgumentError, 'Block required for streaming' unless block
+
+        validate_inputs!(inputs, model_id)
+        body = build_request_body(inputs, model_id, apply_text_normalization, options)
+        suffix = timestamps ? '/stream/with-timestamps' : '/stream'
+        path = "/text-to-dialogue#{suffix}?output_format=#{output_format}"
+        headers = timestamps ? stream_timestamps(path, body, &block) : post_stream(path, body, &block)
+        notify_audio_generated(nil, inputs, model_id, headers['request-id'])
+      end
+
+      def stream_with_timestamps(inputs, **options, &block)
+        stream(inputs, **options, timestamps: true, &block)
+      end
+
       private
 
       # The optional keyword values of the calling method, keyed by OPTIONAL_BODY_KEYS
@@ -142,7 +160,6 @@ module ElevenRb
 
       def build_audio_response(data, inputs, output_format, model_id, request_id: nil)
         total_text = inputs.map { |i| i[:text] }.join("\n")
-        total_chars = inputs.sum { |i| i[:text].length }
         primary_voice = inputs.first[:voice_id]
 
         audio = Objects::Audio.new(
@@ -151,6 +168,14 @@ module ElevenRb
           request_id: request_id
         )
 
+        notify_audio_generated(audio, inputs, model_id, request_id)
+        audio
+      end
+
+      def notify_audio_generated(audio, inputs, model_id, request_id)
+        primary_voice = inputs.first[:voice_id]
+        total_text = inputs.map { |i| i[:text] }.join("\n")
+        total_chars = inputs.sum { |i| i[:text].length }
         cost_info = Objects::CostInfo.new(
           character_count: total_chars, voice_id: primary_voice, model_id: model_id
         )
@@ -161,8 +186,6 @@ module ElevenRb
           text: total_text, cost_info: cost_info.to_h,
           request_id: request_id
         )
-
-        audio
       end
 
       def validate_inputs!(inputs, model_id = DEFAULT_MODEL)
@@ -184,7 +207,7 @@ module ElevenRb
       end
 
       def validate_text_length!(total_chars, model_id)
-        max_length = ModelCapabilities.max_text_length(model_id)
+        max_length = model_id.to_s.start_with?('eleven_v4') ? 10_000 : ModelCapabilities.max_text_length(model_id)
         if total_chars > max_length
           raise Errors::ValidationError,
                 "Total text length #{total_chars} exceeds maximum " \

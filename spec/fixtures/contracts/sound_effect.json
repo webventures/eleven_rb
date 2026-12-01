@@ -1,0 +1,4 @@
+{
+  "request": {"method": "POST", "path": "/v1/sound-generation", "body": {"text": "summer rain", "model_id": "eleven_text_to_sound_v3", "loop": true}},
+  "response": {"status": 200, "content_type": "audio/mpeg", "body_base64": "SUQzAQID", "headers": {"request-id": "contract-123", "character-cost": "40"}}
+}

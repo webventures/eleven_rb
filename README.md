@@ -90,7 +90,7 @@ File.open("output.mp3", "wb") do |file|
   end
 end
 
-# Word-level timestamps
+# Character timestamps
 result = client.tts.generate_with_timestamps("Hello world", voice_id: "voice_id")
 result[:audio]                 # => ElevenRb::Objects::Audio
 result[:alignment]             # => { "characters" => [...], "character_start_times_seconds" => [...], ... }
@@ -103,9 +103,20 @@ Optional keywords on `generate`, `stream` and `generate_with_timestamps` (each i
 `language_code`, `apply_text_normalization`, `seed`, `previous_text`, `next_text`, `previous_request_ids`,
 `next_request_ids`, `pronunciation_dictionary_locators`, `use_pvc_as_ivc`.
 
+The `audio_effects:` keyword on speech and dialogue calls accepts ElevenLabs’ effect settings.
+Read the available presets with `client.audio_effects.catalog`. For incremental alignment use
+`stream_with_timestamps` on either resource. Each yielded event is a hash with string keys.
+
+```ruby
+client.tts.stream_with_timestamps("Hello world", voice_id: "voice_id") do |event|
+  output_io.write(Base64.strict_decode64(event.fetch("audio_base64")))
+  collect_alignment(event["alignment"])
+end
+```
+
 ### Eleven v4
 
-`eleven_v4` (and the cheaper, faster `eleven_v4_turbo`) take up to 10,000 characters per request.
+`eleven_v4` (and the cheaper, faster `eleven_v4_turbo`) accept up to 100,000 characters per Text to Speech request.
 
 ```ruby
 audio = client.tts.generate(
@@ -113,7 +124,7 @@ audio = client.tts.generate(
   voice_id: "voice_id",
   model_id: "eleven_v4",
   voice_settings: { stability: 0.5, similarity_boost: 0.75 },
-  seed: 42,                                   # reproducible re-rolls
+  seed: 42,                                   # more consistent re-rolls
   previous_text: "That did not go to plan.",  # continuity with the take before
   next_text: "Here we go."                    # ...and the one after
 )
@@ -122,7 +133,7 @@ audio.character_cost
 audio.dropped_settings  # => [] (voice settings the gem removed, see below)
 ```
 
-- **Only `stability` and `similarity_boost` take effect.** The API accepts `speed`, `style` and
+- **Use `stability` and `similarity_boost` for v4.** For a professional voice clone fine-tuned on v4, `clone_strength` (0–1) controls how closely the voice follows its training samples. Omitting it uses the voice’s stored setting. The API accepts `speed`, `style` and
   `use_speaker_boost` on v4 and silently ignores them, so the gem drops them from the request, logs a
   warning through `logger`, and lists them on `audio.dropped_settings`. Set
   `strict_voice_settings: true` on the client to raise `ElevenRb::Errors::ValidationError` instead.
@@ -135,12 +146,12 @@ audio.dropped_settings  # => [] (voice settings the gem removed, see below)
   `[short pause]`. Note that tags appear in the returned alignment like any other characters.
 - **Continuity**: `previous_text` / `next_text` (or `previous_request_ids` / `next_request_ids`) tell the
   model what surrounds a take, so stitched takes keep a consistent delivery.
-- **`seed`** makes v4 generation reproducible, so a re-roll changes one thing at a time.
+- **`seed`** can improve consistency across takes.
 
 `ElevenRb::ModelCapabilities` answers these questions for any model id:
 
 ```ruby
-ElevenRb::ModelCapabilities.supported_voice_settings("eleven_v4")  # => [:stability, :similarity_boost]
+ElevenRb::ModelCapabilities.supported_voice_settings("eleven_v4")  # => [:stability, :similarity_boost, :clone_strength]
 ElevenRb::ModelCapabilities.max_text_length("eleven_v3")           # => 5000
 ElevenRb::ModelCapabilities.supports?("eleven_v4", :audio_tags)     # => true
 ElevenRb::ModelCapabilities.supports?("eleven_v4", :ssml_break)     # => false
@@ -148,7 +159,7 @@ ElevenRb::ModelCapabilities.supports?("eleven_v4", :ssml_break)     # => false
 
 | Model family | Voice settings honoured | Max chars | Audio tags | SSML breaks |
 |---|---|---|---|---|
-| `eleven_v4`, `eleven_v4_turbo` | stability, similarity_boost | 10,000 | yes | no |
+| `eleven_v4`, `eleven_v4_turbo` | stability, similarity_boost, clone_strength | 100,000 | yes | no |
 | `eleven_v3` | stability, similarity_boost | 5,000 | yes | no |
 | `eleven_v3_conversational` | stability, similarity_boost, use_speaker_boost | 5,000 | yes | no |
 | `eleven_flash_v2_5`, `eleven_turbo_v2_5` | all five (incl. style, speed) | 40,000 | no | yes |
@@ -207,7 +218,7 @@ result[:voice_segments]  # which voice speaks when
 result[:request_id]
 ```
 
-The hard text cap follows the model (10,000 characters for `eleven_v4`, 5,000 for `eleven_v3`); above
+The gem applies a separate dialogue cap (10,000 characters for `eleven_v4`, 5,000 for `eleven_v3`); above
 2,000 characters the gem logs a warning, since shorter dialogue requests give more reliable results.
 
 ### Audio Tags
@@ -275,10 +286,52 @@ end
 audio = client.generate_music("chill acoustic guitar")
 ```
 
+Music defaults to `music_v2_5` and sound effects to `eleven_text_to_sound_v3`. Pass
+`model_id:` to request a particular version. A saved v1 plan with `sections` converts
+to v2 `chunks` during generation. Use `music.migrate_plan(plan)` to inspect the
+converted plan. Source audio intervals become reference chunks. For a source with exclusion ranges, split the reference into chunks or pass `model_id: "music_v1"` to use the original format while available.
+
+```ruby
+song = client.music.generate("Acoustic intro and chorus", store_for_inpainting: true)
+edited = client.music.generate(composition_plan: { chunks: [
+  { song_id: song.song_id, range: { start_ms: 0, end_ms: 3000 } },
+  { text: "[Chorus]\nCome back home", duration_ms: 8000, positive_styles: ["acoustic"] }
+] })
+uploaded = client.music.upload("previous-song.mp3") # song_id and extracted composition plan
+tracks = client.music.video_to_music(videos: ["clip.mp4"], add_sfx: true, separate_tracks: true)
+tracks.save_to_file("soundtrack.zip")
+```
+
+Music and sound-effect callbacks include `credits` when the provider returns a charge
+and `requested_duration_seconds` when the request specifies a duration. Their USD
+`estimated_cost` is nil because per-account credit prices vary.
+
+### Transcription
+
+```ruby
+transcript = client.scribe.transcribe("interview.mp3", diarize: true)
+transcript.fetch("words").each { |word| puts [word["speaker_id"], word["text"]].join(" ") }
+
+client.scribe.realtime(audio_format: "pcm_16000", include_timestamps: true) do |session|
+  session.send_audio(pcm_bytes, sample_rate: 16_000, commit: true)
+  loop do
+    event = session.read_event
+    break unless event
+    puts event["text"]
+    break if event["message_type"] == "committed_transcript_with_timestamps"
+  end
+end
+```
+
+`transcribe` accepts a path, a rewindable IO, or `source_url:`. The default models
+are `scribe_v3` for recordings and `scribe_v3_live` for live transcription. A block
+closes the live session automatically. A caller that opens a session without a block
+must call `close`. The live API returns provider errors as events with a `message_type`.
+
 ### Voice Management
 
 ```ruby
-# List all voices
+# Collect all pages from the v2 voices endpoint
 voices = client.voices.list
 voices.each { |v| puts v.display_name }
 

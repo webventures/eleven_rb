@@ -86,6 +86,16 @@ module ElevenRb
       @speech_to_speech ||= Resources::SpeechToSpeech.new(http_client)
     end
     alias sts speech_to_speech
+    alias voice_changer speech_to_speech
+
+    def audio_effects
+      @audio_effects ||= Resources::AudioEffects.new(http_client)
+    end
+
+    def speech_to_text
+      @speech_to_text ||= Resources::SpeechToText.new(http_client)
+    end
+    alias scribe speech_to_text
 
     # Sound effects resource
     #

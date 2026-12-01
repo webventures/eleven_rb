@@ -19,7 +19,7 @@ RSpec.describe ElevenRb::Resources::SpeechToSpeech do
     it 'returns an audio object' do
       stub_elevenlabs_binary_request(
         :post,
-        '/speech-to-speech/voice123?output_format=mp3_44100_128',
+        '/voice-changer/voice123?output_format=mp3_44100_128',
         response_body: 'converted audio data'
       )
 
@@ -34,7 +34,7 @@ RSpec.describe ElevenRb::Resources::SpeechToSpeech do
     it 'accepts a file path' do
       stub_elevenlabs_binary_request(
         :post,
-        '/speech-to-speech/voice123?output_format=mp3_44100_128',
+        '/voice-changer/voice123?output_format=mp3_44100_128',
         response_body: 'converted audio'
       )
 
@@ -47,13 +47,13 @@ RSpec.describe ElevenRb::Resources::SpeechToSpeech do
     it 'sends correct model_id' do
       stub_elevenlabs_binary_request(
         :post,
-        '/speech-to-speech/voice123?output_format=mp3_44100_128',
+        '/voice-changer/voice123?output_format=mp3_44100_128',
         response_body: 'audio'
       )
 
       sts.convert(audio_file, voice_id: 'voice123', model_id: 'eleven_english_sts_v2')
 
-      expect(WebMock).to have_requested(:post, %r{/speech-to-speech/voice123})
+      expect(WebMock).to have_requested(:post, %r{/voice-changer/voice123})
     end
 
     it 'raises error for blank voice_id' do
@@ -77,7 +77,7 @@ RSpec.describe ElevenRb::Resources::SpeechToSpeech do
     it 'triggers on_audio_generated callback' do
       stub_elevenlabs_binary_request(
         :post,
-        '/speech-to-speech/voice123?output_format=mp3_44100_128',
+        '/voice-changer/voice123?output_format=mp3_44100_128',
         response_body: 'audio'
       )
 

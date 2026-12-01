@@ -17,8 +17,8 @@ VCR.configure do |config|
     interaction.request.headers['Xi-Api-Key']&.first
   end
 
-  # Allow WebMock stubs to work when no cassette is in use
-  config.allow_http_connections_when_no_cassette = true
+  # WebMock stubs work without a cassette. Unexpected live requests must fail.
+  config.allow_http_connections_when_no_cassette = false
 
   # Default cassette options
   config.default_cassette_options = {
@@ -55,7 +55,7 @@ module TestHelpers
   end
 
   def stub_elevenlabs_request(method, path, response_body: {}, status: 200, query: nil)
-    url = "https://api.elevenlabs.io/v1#{path}"
+    url = "https://api.elevenlabs.io#{path.start_with?('/v2/') ? path : "/v1#{path}"}"
     stub = stub_request(method, url)
     stub = stub.with(query: query) if query
     stub.to_return(
@@ -66,7 +66,7 @@ module TestHelpers
   end
 
   def stub_elevenlabs_binary_request(method, path, response_body: '', status: 200, query: nil)
-    url = "https://api.elevenlabs.io/v1#{path}"
+    url = "https://api.elevenlabs.io#{path.start_with?('/v2/') ? path : "/v1#{path}"}"
     stub = stub_request(method, url)
     stub = stub.with(query: query) if query
     stub.to_return(

@@ -4,8 +4,8 @@ RSpec.describe ElevenRb::ModelCapabilities do
   all_five = %i[stability similarity_boost style use_speaker_boost speed]
 
   {
-    'eleven_v4' => [%i[stability similarity_boost], 10_000, false, true, true],
-    'eleven_v4_turbo' => [%i[stability similarity_boost], 10_000, false, true, true],
+    'eleven_v4' => [%i[stability similarity_boost clone_strength], 100_000, false, true, true],
+    'eleven_v4_turbo' => [%i[stability similarity_boost clone_strength], 100_000, false, true, true],
     'eleven_v3_conversational' => [%i[stability similarity_boost use_speaker_boost], 5_000, false, true, true],
     'eleven_v3' => [%i[stability similarity_boost], 5_000, false, true, true],
     'eleven_flash_v2_5' => [all_five, 40_000, true, false, true],
