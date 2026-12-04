@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.2.1] - 2026-12-04
+
+- Scoped multipart upload file handles to the request. Files opened from paths close on success and failure. Caller-provided streams stay open.
+- Updated the client spec to verify that an HTTP request invokes the configured callback.
+
 ## [1.2.0] - 2026-12-02
 
 - Fixed streaming chunk delivery, error propagation and response callbacks. Speech and dialogue support `stream_with_timestamps`.
