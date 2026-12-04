@@ -104,20 +104,16 @@ module ElevenRb
         http_client.post_multipart(path, params, response_type: response_type)
       end
 
-      def with_uploads(inputs)
-        opened = []
-        files = inputs.map do |input|
-          next input if input.respond_to?(:read)
+      # Nest the file blocks so each path stays open until the multipart request returns.
+      def with_uploads(inputs, files = [], &block)
+        return yield(files) if files.size == inputs.size
 
-          raise Errors::ValidationError, "File not found: #{input}" unless File.file?(input)
+        input = inputs.fetch(files.size)
+        return with_uploads(inputs, files + [input], &block) if input.respond_to?(:read)
 
-          file = File.open(input, 'rb')
-          opened << file
-          file
-        end
-        yield files
-      ensure
-        opened.each(&:close)
+        raise Errors::ValidationError, "File not found: #{input}" unless File.file?(input)
+
+        File.open(input, 'rb') { |file| with_uploads(inputs, files + [file], &block) }
       end
 
       def notify_media_usage(audio, text, model_id, seconds, headers)

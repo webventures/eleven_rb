@@ -26,14 +26,14 @@ RSpec.describe ElevenRb::Client do
       expect(client.config.max_retries).to eq(5)
     end
 
-    it 'accepts callbacks' do
-      callback_called = false
-      client = described_class.new(
-        api_key: 'test-key',
-        on_request: ->(**) { callback_called = true }
-      )
+    it 'calls the configured request callback with the HTTP method and path' do
+      requests = []
+      client = described_class.new(api_key: 'test-key', on_request: ->(**event) { requests << event })
+      stub_elevenlabs_request(:get, '/models', response_body: [])
 
-      expect(client.config.on_request).to be_a(Proc)
+      client.models.list
+
+      expect(requests).to contain_exactly(include(method: :get, path: '/models'))
     end
   end
 

@@ -1,8 +1,29 @@
 # frozen_string_literal: true
 
+require 'tempfile'
+
 RSpec.describe ElevenRb::Resources::Music do
   let(:client) { test_client }
   let(:music) { client.music }
+
+  describe '#video_to_music' do
+    it 'closes path uploads after a failed request and leaves caller-owned files open' do
+      uploads = []
+      allow(client.http_client).to receive(:post_multipart) do |_path, fields, **|
+        uploads.concat(fields.fetch(:videos))
+        expect(uploads).to all(have_attributes(closed?: false))
+        raise IOError, 'upload interrupted'
+      end
+
+      Tempfile.create(['clip', '.mp4']) do |video|
+        expect { music.video_to_music(videos: [video.path, video, video.path]) }.to raise_error(IOError, 'upload interrupted')
+        expect(uploads.fetch(0)).to be_closed
+        expect(uploads.fetch(1)).to equal(video)
+        expect(uploads.fetch(2)).to be_closed
+        expect(video).not_to be_closed
+      end
+    end
+  end
 
   describe '#migrate_plan' do
     let(:source) { { song_id: 'old-song', range: { start_ms: 1000, end_ms: 8000 } } }
